@@ -643,8 +643,13 @@ export class SimplyMagicAreaCard extends SubscribeMixin(LitElement) implements L
     const sleepSwitchObj = sleepEntityId ? this.hass.states[sleepEntityId] : undefined;
     const exteriorOverrideObj = exteriorOverrideEntityId ? this.hass.states[exteriorOverrideEntityId] : undefined;
 
-    const magicState = this._simplyMagicState();
+    const magicStateEntityId = this._simplyMagicStateEntity();
+    const magicStateObj = this.hass.states[magicStateEntityId];
+    const magicState = magicStateObj?.state ?? SimplyMagicStates.Clear;
     const lightingProfile = this._simplyMagicLightingProfile();
+    const ignoredStuckSensors: string[] = Array.isArray(magicStateObj?.attributes?.ignored_stuck_sensors)
+      ? magicStateObj.attributes.ignored_stuck_sensors
+      : [];
     const showProfileBadge =
       lightingProfile &&
       lightingProfile !== SimplyMagicLightingProfiles.Standard &&
@@ -712,6 +717,16 @@ export class SimplyMagicAreaCard extends SubscribeMixin(LitElement) implements L
                             title=${`Lighting Profile: ${lightingProfile}`}
                             state=${lightingProfile}
                             entityId=${this._simplyMagicLightingProfileEntity()}
+                          ></ha-svg-icon>
+                        `
+                      : nothing}
+                    ${ignoredStuckSensors.length > 0
+                      ? html`
+                          <ha-svg-icon
+                            .path=${mdiAlert}
+                            class="select stuck-sensor-badge"
+                            title=${`Ignored stuck/dead-battery sensors: ${ignoredStuckSensors.join(', ')}`}
+                            entityId=${magicStateEntityId}
                           ></ha-svg-icon>
                         `
                       : nothing}
@@ -1087,6 +1102,10 @@ export class SimplyMagicAreaCard extends SubscribeMixin(LitElement) implements L
       .select.profile-accented,
       .select.profile-accent {
         background-color: #00838f;
+      }
+
+      .select.stuck-sensor-badge {
+        background-color: #c62828;
       }
 
       ha-state-icon {
