@@ -646,10 +646,18 @@ export class SimplyMagicAreaCard extends SubscribeMixin(LitElement) implements L
     const magicStateEntityId = this._simplyMagicStateEntity();
     const magicStateObj = this.hass.states[magicStateEntityId];
     const magicState = magicStateObj?.state ?? SimplyMagicStates.Clear;
+    const lightingProfileEntityId = this._simplyMagicLightingProfileEntity();
+    const lightingProfileObj = this.hass.states[lightingProfileEntityId];
     const lightingProfile = this._simplyMagicLightingProfile();
+    const stateReason: string | undefined = magicStateObj?.attributes?.state_reason;
+    const profileReason: string | undefined = lightingProfileObj?.attributes?.profile_reason;
     const ignoredStuckSensors: string[] = Array.isArray(magicStateObj?.attributes?.ignored_stuck_sensors)
       ? magicStateObj.attributes.ignored_stuck_sensors
       : [];
+    const unhealthyDevices: string[] = Array.isArray(magicStateObj?.attributes?.unhealthy_devices)
+      ? magicStateObj.attributes.unhealthy_devices
+      : [];
+    const healthWarnings: string[] = [...unhealthyDevices, ...ignoredStuckSensors];
     const showProfileBadge =
       lightingProfile &&
       lightingProfile !== SimplyMagicLightingProfiles.Standard &&
@@ -705,27 +713,27 @@ export class SimplyMagicAreaCard extends SubscribeMixin(LitElement) implements L
                     <ha-svg-icon
                       .path=${this._stateIcon(magicState)}
                       class="select state-${magicState}"
-                      title=${`State: ${magicState} | Profile: ${lightingProfile}`}
+                      title=${`State: ${magicState}${stateReason ? ` (${stateReason})` : ''} | Profile: ${lightingProfile}${profileReason ? ` (${profileReason})` : ''}`}
                       state=${magicState}
-                      entityId=${this._simplyMagicStateEntity()}
+                      entityId=${magicStateEntityId}
                     ></ha-svg-icon>
                     ${showProfileBadge
                       ? html`
                           <ha-svg-icon
                             .path=${this._profileIcon(lightingProfile)}
                             class="select profile-badge profile-${lightingProfile}"
-                            title=${`Lighting Profile: ${lightingProfile}`}
+                            title=${`Lighting Profile: ${lightingProfile}${profileReason ? ` (${profileReason})` : ''}`}
                             state=${lightingProfile}
-                            entityId=${this._simplyMagicLightingProfileEntity()}
+                            entityId=${lightingProfileEntityId}
                           ></ha-svg-icon>
                         `
                       : nothing}
-                    ${ignoredStuckSensors.length > 0
+                    ${healthWarnings.length > 0
                       ? html`
                           <ha-svg-icon
                             .path=${mdiAlert}
                             class="select stuck-sensor-badge"
-                            title=${`Ignored stuck/dead-battery sensors: ${ignoredStuckSensors.join(', ')}`}
+                            title=${`Device health warnings: ${healthWarnings.join(' | ')}`}
                             entityId=${magicStateEntityId}
                           ></ha-svg-icon>
                         `

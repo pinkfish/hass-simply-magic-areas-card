@@ -6,7 +6,7 @@ A Lovelace custom card for displaying and controlling areas managed by [Simply M
 - **Dual-Sensor State & Lighting Profile Badges**:
   - Displays the area's primary presence state (`clear`, `occupied`, `extended`, `manual`) from `sensor.simply_magic_areas_state_<area_slug>`.
   - Displays a secondary badge for the active lighting profile (`sleep`, `bright`, `accented`) from `sensor.simply_magic_areas_lighting_profile_<area_slug>` (or `lighting_profile` state attribute).
-  - Displays a red warning badge when `ignored_stuck_sensors` is non-empty on `sensor.simply_magic_areas_state_<area_slug>` (e.g. a Z-Wave PIR sensor with a depleted battery, stale `last_seen`, or stuck `on` state).
+  - Displays a red warning badge when `unhealthy_devices` or `ignored_stuck_sensors` is non-empty on `sensor.simply_magic_areas_state_<area_slug>` (e.g. a missing/dead Z-Wave node, depleted battery, unavailable light, or stuck `on` motion sensor), and surfaces `state_reason` and `profile_reason` in badge tooltips.
 - **Entity Registry & Slug Resolution + Meta-Area Support**:
   - Automatically resolves Simply Magic Areas entities via the Home Assistant Entity/Device Registry and area name slugs, including Meta-Areas (`Interior`, `Exterior`, `Bedrooms`, `Global`).
 - **System Control, Sleep Mode & Exterior Stay-On Controls**:
