@@ -14,3 +14,7 @@ A Lovelace custom card for displaying and controlling areas managed by [Simply M
   - When the area exposes a top-level **Sleep Mode** switch (`switch.simply_magic_areas_sleep_mode_<area>`) or **Exterior Override Until Sleep** switch (`switch.simply_magic_areas_exterior_sleep_override_<area>`), quick toggle buttons and menu actions are automatically surfaced on the card.
 - **Actuator & Sensor Summary**:
   - Displays area temperature, humidity, and illuminance averages (preferring Simply Magic Areas aggregate sensors when available), active motion/occupancy/presence/moisture alerts, and one-tap light/fan group toggles.
+- **Automatic Camera Video Background (Google Nest & BlueIris)**:
+  - Automatically displays a live/auto video background for any area with a known camera (`show_camera` defaults to `true`, opt out with `show_camera: false`).
+  - Supports both area-assigned streaming cameras (such as **Google Nest** cameras, defaulting to `camera_view: live`) and unassigned **BlueIris** cameras/groups (auto-matched by area name/slug/aliases while skipping offline BlueIris feeds where `Is Online: false`, defaulting to `camera_view: auto`).
+  - Optional `camera_entity` and `camera_view` overrides are available in both YAML and the visual card editor.

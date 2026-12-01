@@ -15,7 +15,8 @@ export interface SimplyMagicCardConfig extends LovelaceCardConfig {
   hold_action?: ActionConfig;
   double_tap_action?: ActionConfig;
   show_camera?: boolean;
-  camera_view?: string;
+  camera_entity?: string;
+  camera_view?: 'auto' | 'live' | string;
   navigation_path?: string;
   aspect_ratio?: string;
   sensor_classes?: string[];

@@ -590,6 +590,168 @@ export class SimplyMagicAreaCard extends SubscribeMixin(LitElement) implements L
     ];
   }
 
+  private _isCameraOnline(stateObj: HassEntity | undefined): boolean {
+    if (!stateObj || isUnavailableState(stateObj.state)) {
+      return false;
+    }
+    if (stateObj.attributes['Is Online'] === false || stateObj.attributes['Issue'] === true) {
+      return false;
+    }
+    return true;
+  }
+
+  private _isBlueIrisCamera(stateObj: HassEntity): boolean {
+    const attrs = stateObj.attributes || {};
+    if (attrs['still_image_url'] || attrs['stream_source'] || attrs['Group Cameras'] !== undefined) {
+      return true;
+    }
+    const dev = this._devices?.find((d) =>
+      this._entities?.some((e) => e.entity_id === stateObj.entity_id && e.device_id === d.id),
+    );
+    return (dev?.manufacturer || '').toLowerCase().includes('blueiris');
+  }
+
+  private _resolveCameraEntity(
+    area: AreaRegistryEntry,
+    entitiesByDomain: { entitiesByDomain: { [domain: string]: HassEntity[] } },
+  ): HassEntity | undefined {
+    // Allow explicit opt-out with show_camera: false
+    if (this._config.show_camera === false) {
+      return undefined;
+    }
+
+    // 1. Explicit camera_entity override in card config
+    if (this._config.camera_entity) {
+      const explicit = this.hass.states[this._config.camera_entity];
+      if (explicit && !isUnavailableState(explicit.state)) {
+        return explicit;
+      }
+    }
+
+    // 2. Cameras directly assigned to this Home Assistant area (e.g. Google Nest or assigned BlueIris)
+    const areaCameras = entitiesByDomain.entitiesByDomain.camera ?? [];
+    if (areaCameras.length > 0) {
+      const online = areaCameras.find((cam) => this._isCameraOnline(cam));
+      if (online) {
+        return online;
+      }
+      const available = areaCameras.find((cam) => !isUnavailableState(cam.state));
+      if (available) {
+        return available;
+      }
+    }
+
+    // 3. Auto-match unassigned cameras (such as BlueIris cameras/groups) by area name, slug, or aliases
+    const allCameras = Object.values(this.hass.states).filter(
+      (st) => st.entity_id.startsWith('camera.') && this._isCameraOnline(st),
+    );
+    if (allCameras.length === 0) {
+      return undefined;
+    }
+
+    const areaKeys = new Set<string>(
+      [slugifyArea(area.area_id), slugifyArea(area.name), slugifyArea(this._config.area)].filter(Boolean),
+    );
+    const normalizedArea = Array.from(areaKeys).join(' ');
+
+    // Meta-areas (Exterior / Global) -> prefer BlueIris "+All cameras" group if present
+    if (areaKeys.has('exterior') || areaKeys.has('global')) {
+      const allCamGroup = allCameras.find((cam) => {
+        const biId = String(cam.attributes.id || '').toLowerCase();
+        const eid = cam.entity_id.toLowerCase();
+        return biId === 'index' || (eid.includes('all_cameras') && !eid.includes('cycle'));
+      });
+      if (allCamGroup) {
+        return allCamGroup;
+      }
+    }
+
+    // Build candidate keyword aliases for this area
+    const keywords: string[] = [];
+    for (const k of areaKeys) {
+      keywords.push(k);
+      const stripped = k.replace(/^outside_/, '');
+      if (stripped && stripped !== k) {
+        keywords.push(stripped);
+      }
+    }
+    if (normalizedArea.includes('back_patio') || normalizedArea.includes('backyard') || normalizedArea.includes('patio')) {
+      keywords.push('backdoor', 'bdoor', 'back', 'path');
+    }
+    if (normalizedArea.includes('front_yard') || normalizedArea.includes('driveway')) {
+      keywords.push('driveway', 'drive', 'entry', 'front');
+    }
+    if (normalizedArea.includes('porch')) {
+      keywords.push('porch_camera', 'porch', 'deck');
+    }
+    if (normalizedArea.includes('entry') || normalizedArea.includes('foyer')) {
+      keywords.push('entry', 'front_door');
+    }
+
+    let bestCam: HassEntity | undefined;
+    let bestScore = 0;
+
+    for (const cam of allCameras) {
+      const eidLower = cam.entity_id.toLowerCase();
+      const biName = slugifyArea(String(cam.attributes.name || ''));
+      const biId = slugifyArea(String(cam.attributes.id || ''));
+      const friendly = slugifyArea(String(cam.attributes.friendly_name || ''));
+      const isCycle = eidLower.includes('cycle') || biId.startsWith('@');
+      const isGroup = cam.attributes['Group Cameras'] !== undefined && cam.attributes['Group Cameras'] !== 'N/A';
+
+      if (biId === 'index' || eidLower.includes('all_cameras')) {
+        continue;
+      }
+
+      let score = 0;
+      for (const kw of keywords) {
+        if (!kw || kw.length < 3) {
+          continue;
+        }
+        if (biName === kw || biId === kw) {
+          score = Math.max(score, 100);
+        } else if (biName.includes(kw) || eidLower.includes(`_${kw}`) || friendly.includes(kw)) {
+          score = Math.max(score, 70);
+        }
+      }
+
+      if (score > 0) {
+        // Prefer individual live cameras over multi-cam groups and non-cycle over cycle
+        if (!isGroup) {
+          score += 10;
+        }
+        if (isCycle) {
+          score -= 20;
+        }
+        if (score > bestScore) {
+          bestScore = score;
+          bestCam = cam;
+        }
+      }
+    }
+
+    return bestCam;
+  }
+
+  private _resolveCameraView(cameraObj: HassEntity | undefined): string {
+    if (this._config.camera_view) {
+      return this._config.camera_view;
+    }
+    if (!cameraObj) {
+      return 'auto';
+    }
+    // BlueIris cameras typically expose supported_features: 0 and stream via camera_proxy/MJPEG -> 'auto'
+    if (this._isBlueIrisCamera(cameraObj)) {
+      return 'auto';
+    }
+    // Google Nest and other streaming cameras (CAMERA_SUPPORT_STREAM = 2 or state === 'streaming') -> 'live'
+    const supportedFeatures = Number(cameraObj.attributes.supported_features ?? 0);
+    if (cameraObj.state === 'streaming' || (supportedFeatures & 2) !== 0) {
+      return 'live';
+    }
+    return 'auto';
+  }
+
   protected render(): TemplateResult | void {
     const entitiesByDomain = this._entitiesByDomain(
       this._config.area ?? '',
@@ -626,10 +788,9 @@ export class SimplyMagicAreaCard extends SubscribeMixin(LitElement) implements L
       });
     });
 
-    let cameraEntityId: string | undefined;
-    if (this._config.show_camera && 'camera' in entitiesByDomain.entitiesByDomain) {
-      cameraEntityId = entitiesByDomain.entitiesByDomain.camera[0]?.entity_id;
-    }
+    const cameraEntityObj = this._resolveCameraEntity(area, entitiesByDomain);
+    const cameraEntityId = cameraEntityObj?.entity_id;
+    const cameraView = this._resolveCameraView(cameraEntityObj);
 
     const controlEntityId = this._simplyMagicControlEntity();
     const lightEntityId = this._simplyMagicLightEntity();
@@ -685,9 +846,9 @@ export class SimplyMagicAreaCard extends SubscribeMixin(LitElement) implements L
               <hui-image
                 .config=${this._config}
                 .hass=${this.hass}
-                .image=${area.picture ? area.picture : undefined}
+                .image=${cameraEntityId ? undefined : area.picture ? area.picture : undefined}
                 .cameraImage=${cameraEntityId}
-                .cameraView=${this._config.camera_view}
+                .cameraView=${cameraView}
                 .aspectRatio=${this._config.aspect_ratio || DEFAULT_ASPECT_RATIO}
               ></hui-image>
             `
@@ -997,6 +1158,13 @@ export class SimplyMagicAreaCard extends SubscribeMixin(LitElement) implements L
         overflow: hidden;
         position: relative;
         background-size: cover;
+      }
+
+      hui-image {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
       }
 
       .container {
