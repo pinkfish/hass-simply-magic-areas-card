@@ -628,6 +628,16 @@ export class SimplyMagicAreaCard extends SubscribeMixin(LitElement) implements L
       }
     }
 
+    // 1b. Cameras explicitly exposed on sensor.simply_magic_areas_state_<area> attributes.cameras
+    const stateObj = this.hass.states[this._simplyMagicStateEntity()];
+    const stateCameras: string[] = Array.isArray(stateObj?.attributes?.cameras) ? stateObj.attributes.cameras : [];
+    for (const camId of stateCameras) {
+      const camSt = this.hass.states[camId];
+      if (this._isCameraOnline(camSt)) {
+        return camSt;
+      }
+    }
+
     // 2. Cameras directly assigned to this Home Assistant area (e.g. Google Nest or assigned BlueIris)
     const areaCameras = entitiesByDomain.entitiesByDomain.camera ?? [];
     if (areaCameras.length > 0) {
